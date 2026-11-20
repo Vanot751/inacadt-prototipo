@@ -34,7 +34,7 @@ export default function NuevaPublicacionModal({
   const [contenido, setContenido] = useState(initialData?.contenido ?? '');
   const [categoria, setCategoria] = useState(initialData?.categoria ?? CATEGORIAS_SUGERIDAS[0]);
   const [complejidad, setComplejidad] =
-    useState<ComplejidadPublicacion>('Sencillo');
+    useState<ComplejidadPublicacion>(initialData?.complejidad ?? 'Sencillo');
   const [errors, setErrors] = useState<{
     titulo?: string;
     contenido?: string;

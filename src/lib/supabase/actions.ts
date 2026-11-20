@@ -3,9 +3,18 @@ import { crearPublicacionServerAction } from '@/lib/supabase/server-actions';
 import { DEMO_USERS, INITIAL_PUBLICACIONES } from '@/lib/supabase/mockData';
 import {
   validateLoginCredentials,
+  validateRegistroInput,
   validatePublicacionInput,
+  containsInjectionPatterns,
+  sanitizeText,
   isValidResourceId,
 } from '@/lib/security/validation';
+import {
+  registrarEventoSeguridad,
+  verificarBloqueoFuerzaBruta,
+  registrarIntentoLoginFallido,
+  limpiarIntentosLogin,
+} from '@/lib/security/audit';
 import {
   COMPLEJIDADES_VALIDAS,
   type ComplejidadPublicacion,
@@ -153,6 +162,12 @@ export async function iniciarSesionSupabase(
 
   const email = validation.sanitizedEmail;
 
+  // 1.5 Control de fuerza bruta (ISO/IEC 27001 A.8.5 / OWASP A07:2021)
+  const bruteCheck = verificarBloqueoFuerzaBruta(email);
+  if (bruteCheck.bloqueado) {
+    return { ok: false, error: bruteCheck.mensaje };
+  }
+
   // 2. Autenticación contra Supabase Auth si las variables de entorno están configuradas
   if (isSupabaseConfigured()) {
     const { data, error } = await supabase.auth.signInWithPassword({
@@ -161,6 +176,7 @@ export async function iniciarSesionSupabase(
     });
 
     if (!error && data.user) {
+      limpiarIntentosLogin(email);
       const metaRol =
         (data.user.user_metadata?.rol as string | undefined) ||
         (data.user.app_metadata?.rol as string | undefined);
@@ -175,6 +191,15 @@ export async function iniciarSesionSupabase(
         localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(perfil));
         setSessionCookie(true, perfil.rol, data.session?.access_token);
       }
+
+      registrarEventoSeguridad({
+        tipo: 'AUTH_LOGIN_SUCCESS',
+        severidad: 'INFO',
+        actorEmail: perfil.email,
+        actorRol: perfil.rol,
+        recurso: '/login',
+        detalle: 'Inicio de sesión exitoso en Supabase Auth.',
+      });
 
       return { ok: true, user: perfil, mode: 'supabase' };
     }
@@ -194,6 +219,7 @@ export async function iniciarSesionSupabase(
       });
 
       if (!signUpError && signUpData.user && signUpData.session) {
+        limpiarIntentosLogin(email);
         await supabase.from('usuarios').upsert(
           [
             {
@@ -222,6 +248,7 @@ export async function iniciarSesionSupabase(
       }
     }
 
+    registrarIntentoLoginFallido(email);
     return {
       ok: false,
       error:
@@ -234,27 +261,45 @@ export async function iniciarSesionSupabase(
   // 3. Modo Prototipo Local (solo cuando NO están configuradas las variables de entorno de Supabase)
   const demoMatch = DEMO_USERS[email];
   if (demoMatch) {
+    limpiarIntentosLogin(email);
     if (typeof window !== 'undefined') {
       localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(demoMatch));
       setSessionCookie(true, demoMatch.rol);
     }
+    registrarEventoSeguridad({
+      tipo: 'AUTH_LOGIN_SUCCESS',
+      severidad: 'INFO',
+      actorEmail: demoMatch.email,
+      actorRol: demoMatch.rol,
+      recurso: '/login',
+      detalle: 'Inicio de sesión exitoso en modo demostración institucional.',
+    });
     return { ok: true, user: demoMatch, mode: 'demo' };
   }
 
-  const inferredRol: RolUsuario =
-    email.includes('profesor') || email.includes('docente') ? 'Profesor' : 'Estudiante';
-
+  // Corrección VULN-02 (ISO 27001 A.8.2 Principio de Mínimo Privilegio / OWASP A01):
+  // Ningún usuario no registrado puede adquirir rol Profesor por inferencia del correo.
   const fallbackUser: Usuario = {
     id: `usr-${Date.now()}`,
     email,
-    nombre: email.split('@')[0],
-    rol: inferredRol,
+    nombre: sanitizeText(email.split('@')[0]),
+    rol: 'Estudiante',
   };
 
+  limpiarIntentosLogin(email);
   if (typeof window !== 'undefined') {
     localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(fallbackUser));
     setSessionCookie(true, fallbackUser.rol);
   }
+
+  registrarEventoSeguridad({
+    tipo: 'AUTH_LOGIN_SUCCESS',
+    severidad: 'INFO',
+    actorEmail: fallbackUser.email,
+    actorRol: fallbackUser.rol,
+    recurso: '/login',
+    detalle: 'Inicio de sesión con perfil estándar Estudiante (mínimo privilegio).',
+  });
 
   return { ok: true, user: fallbackUser, mode: 'demo' };
 }
@@ -268,32 +313,52 @@ export async function registrarUsuarioSupabase(params: {
   nombre: string;
   rol: RolUsuario;
 }): Promise<{ ok: boolean; user?: Usuario; error?: string; message?: string }> {
-  const validation = validateLoginCredentials(params.email, params.password);
-  if (!validation.valid) {
+  // Corrección VULN-01 (ISO 27001 A.8.28 / OWASP A03): Validar y sanitizar nombre, email y password
+  if (containsInjectionPatterns(params.nombre)) {
+    registrarEventoSeguridad({
+      tipo: 'OWASP_INJECTION_BLOCKED',
+      severidad: 'CRITICAL',
+      actorEmail: params.email,
+      recurso: 'registrarUsuarioSupabase',
+      detalle: 'Intento de inyección XSS/SQLi bloqueado en el campo nombre del registro.',
+    });
+  }
+
+  const validation = validateRegistroInput(params);
+  if (!validation.valid || !validation.sanitizedData) {
     return {
       ok: false,
       error:
         validation.errors.general ||
+        validation.errors.nombre ||
         validation.errors.email ||
         validation.errors.password ||
         'Datos de registro inválidos.',
     };
   }
 
-  const email = validation.sanitizedEmail;
-  const nombreLimpio = params.nombre.trim() || email.split('@')[0];
+  const { email, rol } = validation.sanitizedData;
+  const nombreLimpio = sanitizeText(params.nombre) || validation.sanitizedData.nombre;
 
   if (!isSupabaseConfigured()) {
     const localUser: Usuario = {
       id: `usr-${Date.now()}`,
       email,
       nombre: nombreLimpio,
-      rol: params.rol,
+      rol,
     };
     if (typeof window !== 'undefined') {
       localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(localUser));
       setSessionCookie(true, localUser.rol);
     }
+    registrarEventoSeguridad({
+      tipo: 'AUTH_REGISTER_SUCCESS',
+      severidad: 'INFO',
+      actorEmail: localUser.email,
+      actorRol: localUser.rol,
+      recurso: '/login#registro',
+      detalle: 'Registro de cuenta completado y sanitizado en modo demostración.',
+    });
     return {
       ok: true,
       user: localUser,

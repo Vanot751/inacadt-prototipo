@@ -93,6 +93,23 @@ RETURNS BOOLEAN AS $$
   );
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = public;
 
+-- Control ISO/IEC 27001 A.8.2 (Gestión de derechos de acceso privilegiados) y OWASP A01:2021
+-- Impide que un usuario autenticado con rol Estudiante escale privilegios modificando su propia columna 'rol'
+CREATE OR REPLACE FUNCTION public.prevenir_escalacion_rol()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF OLD.rol IS DISTINCT FROM NEW.rol AND NOT public.es_profesor() THEN
+    RAISE EXCEPTION 'Violación de seguridad (ISO 27001 A.8.2 / OWASP A01): No está autorizado para modificar su rol institucional';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+
+DROP TRIGGER IF EXISTS prevenir_escalacion_rol ON public.usuarios;
+CREATE TRIGGER prevenir_escalacion_rol
+  BEFORE UPDATE ON public.usuarios
+  FOR EACH ROW EXECUTE FUNCTION public.prevenir_escalacion_rol();
+
 CREATE OR REPLACE FUNCTION public.validar_cambios_publicacion()
 RETURNS TRIGGER AS $$
 BEGIN

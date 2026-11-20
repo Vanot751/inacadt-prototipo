@@ -2,7 +2,9 @@ import {
   COMPLEJIDADES_VALIDAS,
   type ComplejidadPublicacion,
   type NuevaPublicacionInput,
+  type RolUsuario,
 } from '@/types/inacadt';
+import { registrarEventoSeguridad } from '@/lib/security/audit';
 
 /**
  * Patrones sospechosos de inyección (OWASP A03: Injection - XSS y SQLi)
@@ -59,7 +61,7 @@ export interface LoginValidationResult {
 }
 
 /**
- * Valida credenciales de acceso en cliente y servidor (OWASP Input Validation)
+ * Valida credenciales de acceso en cliente y servidor (OWASP Input Validation / ISO 27001 A.8.28)
  */
 export function validateLoginCredentials(
   email: string,
@@ -69,6 +71,14 @@ export function validateLoginCredentials(
   const trimmedEmail = (email || '').trim().toLowerCase();
 
   if (containsInjectionPatterns(email) || containsInjectionPatterns(password)) {
+    registrarEventoSeguridad({
+      tipo: 'OWASP_INJECTION_BLOCKED',
+      severidad: 'CRITICAL',
+      actorEmail: sanitizeText(trimmedEmail).slice(0, 60) || 'anonimo',
+      recurso: 'validateLoginCredentials',
+      detalle: 'Bloqueo preventivo de patrón XSS/SQLi en formulario de autenticación.',
+      controlNormativo: 'OWASP A03:2021 / ISO 27001 A.8.28 / Ley 21.459 Art. 1',
+    });
     return {
       valid: false,
       sanitizedEmail: '',
@@ -102,6 +112,79 @@ export function validateLoginCredentials(
   };
 }
 
+export interface RegistroValidationResult {
+  valid: boolean;
+  sanitizedData?: {
+    email: string;
+    nombre: string;
+    rol: RolUsuario;
+  };
+  errors: {
+    email?: string;
+    password?: string;
+    nombre?: string;
+    general?: string;
+  };
+}
+
+/**
+ * Valida y sanitiza los datos de registro de usuario (Corrección VULN-01: ISO 27001 A.8.28 / OWASP A03)
+ */
+export function validateRegistroInput(params: {
+  email: string;
+  password: string;
+  nombre: string;
+  rol: RolUsuario;
+}): RegistroValidationResult {
+  const loginCheck = validateLoginCredentials(params.email, params.password);
+  if (!loginCheck.valid) {
+    return {
+      valid: false,
+      errors: loginCheck.errors,
+    };
+  }
+
+  if (containsInjectionPatterns(params.nombre)) {
+    registrarEventoSeguridad({
+      tipo: 'OWASP_INJECTION_BLOCKED',
+      severidad: 'CRITICAL',
+      actorEmail: loginCheck.sanitizedEmail,
+      recurso: 'validateRegistroInput',
+      detalle: 'Bloqueo de payload XSS/SQLi en campo nombre durante registro de usuario.',
+      controlNormativo: 'OWASP A03:2021 / ISO 27001 A.8.28 / Ley 21.459 Art. 4',
+    });
+    return {
+      valid: false,
+      errors: {
+        general:
+          'Alerta de seguridad (OWASP): El nombre contiene etiquetas HTML o patrones de inyección no permitidos.',
+      },
+    };
+  }
+
+  const sanitizedNombre = sanitizeText(params.nombre) || loginCheck.sanitizedEmail.split('@')[0];
+  if (sanitizedNombre.length < 2 || sanitizedNombre.length > 80) {
+    return {
+      valid: false,
+      errors: {
+        nombre: 'El nombre debe tener entre 2 y 80 caracteres válidos.',
+      },
+    };
+  }
+
+  const validRol: RolUsuario = params.rol === 'Profesor' ? 'Profesor' : 'Estudiante';
+
+  return {
+    valid: true,
+    sanitizedData: {
+      email: loginCheck.sanitizedEmail,
+      nombre: sanitizedNombre,
+      rol: validRol,
+    },
+    errors: {},
+  };
+}
+
 export interface PublicacionValidationResult {
   valid: boolean;
   sanitizedData?: NuevaPublicacionInput;
@@ -115,7 +198,7 @@ export interface PublicacionValidationResult {
 }
 
 /**
- * Valida la creación de una publicación en el muro (RF03 / OWASP)
+ * Valida la creación o edición de una publicación en el muro (RF03 / OWASP)
  */
 export function validatePublicacionInput(input: {
   titulo: string;
@@ -133,6 +216,13 @@ export function validatePublicacionInput(input: {
   ];
 
   if (rawValues.some((val) => containsInjectionPatterns(val))) {
+    registrarEventoSeguridad({
+      tipo: 'OWASP_INJECTION_BLOCKED',
+      severidad: 'CRITICAL',
+      recurso: 'validatePublicacionInput',
+      detalle: 'Bloqueo de intento de inyección XSS/SQLi en formulario de publicación académica.',
+      controlNormativo: 'OWASP A03:2021 / ISO 27001 A.8.28 / Ley 21.459 Art. 4',
+    });
     return {
       valid: false,
       errors: {
@@ -199,4 +289,3 @@ export function isValidResourceId(id: string): boolean {
   if (containsInjectionPatterns(id)) return false;
   return /^[a-zA-Z0-9_-]+$/.test(id);
 }
-

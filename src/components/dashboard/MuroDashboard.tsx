@@ -589,7 +589,7 @@ export default function MuroDashboard() {
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 sm:flex-row sm:px-6 lg:px-8">
           <span>
             <strong>INACADT</strong> · Plataforma de Intercambio de Conocimiento
-            Universitario (Evaluación 3)
+            Universitario (Evaluación 4 · ISO 27000 &amp; OWASP)
           </span>
           <span>
             Tus datos están protegidos según las políticas de privacidad de la institución

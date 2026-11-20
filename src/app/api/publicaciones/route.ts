@@ -109,6 +109,11 @@ export async function POST(
         );
       }
 
+      const autorNombre =
+        (user.user_metadata?.nombre as string | undefined) ||
+        user.email?.split('@')[0] ||
+        'Usuario INACADT';
+
       // 3. Forzar que autor_id coincida exactamente con el ID devuelto por getUser()
       const nuevaPublicacion = {
         titulo: validation.sanitizedData.titulo,
@@ -117,6 +122,7 @@ export async function POST(
         complejidad: validation.sanitizedData.complejidad,
         posee_sello_profesor: false,
         autor_id: user.id,
+        autor_nombre: autorNombre,
       };
 
       const { data, error } = await supabaseServer

@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# documentos de entrega academica (AAI INACAP - no subir a GitHub)
+/entrega-evaluacion-4/
+/scripts/generar-*.mjs

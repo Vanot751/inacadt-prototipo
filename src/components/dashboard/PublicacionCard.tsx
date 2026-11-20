@@ -138,6 +138,30 @@ export default function PublicacionCard({
             <span>Publicado por: {publicacion.autor_nombre}</span>
           </div>
         )}
+
+        {/* Alerta de trazabilidad cuando existen cambios o eliminación pendiente en publicación sellada */}
+        {(publicacion.cambios_pendientes || publicacion.eliminacion_pendiente) && (
+          <div
+            role="status"
+            className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
+          >
+            <p className="font-bold">
+              {publicacion.eliminacion_pendiente
+                ? 'Cambio pendiente de aprobación docente: Solicitud de eliminación'
+                : 'Propuesta pendiente de aprobación docente:'}
+            </p>
+            {publicacion.cambios_pendientes?.titulo && (
+              <p className="mt-1">
+                <strong>Nuevo título:</strong> {publicacion.cambios_pendientes.titulo}
+              </p>
+            )}
+            {publicacion.cambios_pendientes?.complejidad && (
+              <p className="mt-0.5">
+                <strong>Complejidad propuesta:</strong> {publicacion.cambios_pendientes.complejidad}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       <div

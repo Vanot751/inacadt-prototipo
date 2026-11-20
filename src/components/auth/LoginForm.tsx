@@ -21,7 +21,10 @@ import {
   registrarUsuarioSupabase,
 } from '@/lib/supabase/actions';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
-import { validateLoginCredentials } from '@/lib/security/validation';
+import {
+  validateLoginCredentials,
+  validateRegistroInput,
+} from '@/lib/security/validation';
 import type { RolUsuario } from '@/types/inacadt';
 
 export default function LoginForm() {
@@ -47,6 +50,23 @@ export default function LoginForm() {
     e.preventDefault();
     setErrors({});
     setMensajeExito(null);
+
+    if (modo === 'registro') {
+      const regValidation = validateRegistroInput({
+        email,
+        password,
+        nombre,
+        rol: rolRegistro,
+      });
+      if (!regValidation.valid) {
+        setErrors({
+          email: regValidation.errors.email,
+          password: regValidation.errors.password,
+          general: regValidation.errors.general || regValidation.errors.nombre,
+        });
+        return;
+      }
+    }
 
     const validation = validateLoginCredentials(email, password);
     if (!validation.valid) {

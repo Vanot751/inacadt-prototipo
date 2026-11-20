@@ -56,6 +56,11 @@ export async function crearPublicacionServerAction(
       };
     }
 
+    const autorNombre =
+      (user.user_metadata?.nombre as string | undefined) ||
+      user.email?.split('@')[0] ||
+      'Usuario INACADT';
+
     // 4. Forzar que el campo autor_id sea exactamente igual al ID devuelto por getUser()
     const payloadInsert = {
       titulo: validation.sanitizedData.titulo,
@@ -64,6 +69,7 @@ export async function crearPublicacionServerAction(
       complejidad: validation.sanitizedData.complejidad,
       posee_sello_profesor: false,
       autor_id: user.id,
+      autor_nombre: autorNombre,
     };
 
     // 5. Ejecutar el INSERT autenticado cumpliendo la política RLS (auth.uid() = autor_id)
