@@ -6,30 +6,7 @@ import type { NextRequest } from 'next/server';
  * Garantiza que solo usuarios autenticados accedan al Muro de Publicaciones (/dashboard)
  * y aplica políticas de defensa en profundidad en vistas y endpoints API (/api/:path*).
  */
-export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-
-  const sessionCookie = request.cookies.get('inacadt_session')?.value;
-  const hasSupabaseCookie = request.cookies
-    .getAll()
-    .some((c) => c.name.startsWith('sb-') && c.name.endsWith('-auth-token'));
-
-  const isAuthenticated = Boolean(sessionCookie) || hasSupabaseCookie;
-
-  // Proteger la ruta privada /dashboard (Muro de Publicaciones)
-  if (pathname.startsWith('/dashboard') && !isAuthenticated) {
-    const loginUrl = new URL('/login', request.url);
-    loginUrl.searchParams.set('redirect', pathname);
-    return NextResponse.redirect(loginUrl);
-  }
-
-  // Si ya está autenticado y visita /login, redirigir al muro (/dashboard)
-  if (pathname === '/login' && isAuthenticated) {
-    return NextResponse.redirect(new URL('/dashboard', request.url));
-  }
-
-  const response = NextResponse.next();
-
+function applySecurityHeaders(response: NextResponse): NextResponse {
   // Cabeceras de Seguridad OWASP Top 10 (A05:2021) e ISO/IEC 27001 (A.8.20 / A.8.24)
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('X-Frame-Options', 'DENY');
@@ -47,10 +24,34 @@ export function proxy(request: NextRequest) {
     'Permissions-Policy',
     'camera=(), microphone=(), geolocation=()'
   );
-
   return response;
 }
 
+export function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  const sessionCookie = request.cookies.get('inacadt_session')?.value;
+  const hasSupabaseCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith('sb-') && c.name.endsWith('-auth-token'));
+
+  const isAuthenticated = Boolean(sessionCookie) || hasSupabaseCookie;
+
+  // Proteger la ruta privada /dashboard (Muro de Publicaciones)
+  if (pathname.startsWith('/dashboard') && !isAuthenticated) {
+    const loginUrl = new URL('/login', request.url);
+    loginUrl.searchParams.set('redirect', pathname);
+    return applySecurityHeaders(NextResponse.redirect(loginUrl));
+  }
+
+  // Si ya está autenticado y visita /login, redirigir al muro (/dashboard)
+  if (pathname === '/login' && isAuthenticated) {
+    return applySecurityHeaders(NextResponse.redirect(new URL('/dashboard', request.url)));
+  }
+
+  return applySecurityHeaders(NextResponse.next());
+}
+
 export const config = {
-  matcher: ['/dashboard/:path*', '/login', '/api/:path*'],
+  matcher: ['/', '/dashboard/:path*', '/login', '/api/:path*'],
 };
