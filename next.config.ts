@@ -1,6 +1,19 @@
 import type { NextConfig } from "next";
 
+const allowedOrigin =
+  process.env.NODE_ENV === "development"
+    ? "http://localhost:3000"
+    : "https://inacadt-prototipo.vercel.app";
+
 const securityHeaders = [
+  {
+    key: "Access-Control-Allow-Origin",
+    value: allowedOrigin,
+  },
+  {
+    key: "Access-Control-Allow-Methods",
+    value: "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+  },
   {
     key: "X-Content-Type-Options",
     value: "nosniff",

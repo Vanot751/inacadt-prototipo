@@ -6,8 +6,21 @@ import type { NextRequest } from 'next/server';
  * Garantiza que solo usuarios autenticados accedan al Muro de Publicaciones (/dashboard)
  * y aplica políticas de defensa en profundidad en vistas y endpoints API (/api/:path*).
  */
-function applySecurityHeaders(response: NextResponse): NextResponse {
+function applySecurityHeaders(
+  response: NextResponse,
+  requestOrigin?: string
+): NextResponse {
+  const allowedOrigin =
+    requestOrigin === 'http://localhost:3000'
+      ? 'http://localhost:3000'
+      : 'https://inacadt-prototipo.vercel.app';
+
   // Cabeceras de Seguridad OWASP Top 10 (A05:2021) e ISO/IEC 27001 (A.8.20 / A.8.24)
+  response.headers.set('Access-Control-Allow-Origin', allowedOrigin);
+  response.headers.set(
+    'Access-Control-Allow-Methods',
+    'GET, POST, PATCH, PUT, DELETE, OPTIONS'
+  );
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('X-Frame-Options', 'DENY');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -28,7 +41,7 @@ function applySecurityHeaders(response: NextResponse): NextResponse {
 }
 
 export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, origin } = request.nextUrl;
 
   const sessionCookie = request.cookies.get('inacadt_session')?.value;
   const hasSupabaseCookie = request.cookies
@@ -41,15 +54,18 @@ export function proxy(request: NextRequest) {
   if (pathname.startsWith('/dashboard') && !isAuthenticated) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('redirect', pathname);
-    return applySecurityHeaders(NextResponse.redirect(loginUrl));
+    return applySecurityHeaders(NextResponse.redirect(loginUrl), origin);
   }
 
   // Si ya está autenticado y visita /login, redirigir al muro (/dashboard)
   if (pathname === '/login' && isAuthenticated) {
-    return applySecurityHeaders(NextResponse.redirect(new URL('/dashboard', request.url)));
+    return applySecurityHeaders(
+      NextResponse.redirect(new URL('/dashboard', request.url)),
+      origin
+    );
   }
 
-  return applySecurityHeaders(NextResponse.next());
+  return applySecurityHeaders(NextResponse.next(), origin);
 }
 
 export const config = {
