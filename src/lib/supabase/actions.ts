@@ -177,9 +177,9 @@ export async function iniciarSesionSupabase(
 
     if (!error && data.user) {
       limpiarIntentosLogin(email);
-      const metaRol =
-        (data.user.user_metadata?.rol as string | undefined) ||
-        (data.user.app_metadata?.rol as string | undefined);
+      // Solo app_metadata (asignable únicamente por el administrador/service role).
+      // user_metadata es editable por el propio usuario con auth.updateUser() (VULN-05).
+      const metaRol = data.user.app_metadata?.rol as string | undefined;
 
       const perfil = await obtenerRolDesdeTablaUsuarios(
         data.user.id,
@@ -213,31 +213,20 @@ export async function iniciarSesionSupabase(
         options: {
           data: {
             nombre: demoConfig.nombre,
-            rol: demoConfig.rol,
           },
         },
       });
 
       if (!signUpError && signUpData.user && signUpData.session) {
         limpiarIntentosLogin(email);
-        await supabase.from('usuarios').upsert(
-          [
-            {
-              id: signUpData.user.id,
-              email,
-              nombre: demoConfig.nombre,
-              rol: demoConfig.rol,
-            },
-          ],
-          { onConflict: 'id' }
-        );
-
-        const realDemoUser: Usuario = {
-          id: signUpData.user.id,
+        // VULN-05: la cuenta se crea con rol mínimo (Estudiante) vía trigger; el rol
+        // docente de la cuenta demo lo asigna el administrador en Supabase.
+        // El rol efectivo se lee siempre desde la tabla 'usuarios'.
+        const realDemoUser = await obtenerRolDesdeTablaUsuarios(
+          signUpData.user.id,
           email,
-          nombre: demoConfig.nombre,
-          rol: demoConfig.rol,
-        };
+          signUpData.user.app_metadata?.rol as string | undefined
+        );
 
         if (typeof window !== 'undefined') {
           localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(realDemoUser));
@@ -311,7 +300,6 @@ export async function registrarUsuarioSupabase(params: {
   email: string;
   password: string;
   nombre: string;
-  rol: RolUsuario;
 }): Promise<{ ok: boolean; user?: Usuario; error?: string; message?: string }> {
   // Corrección VULN-01 (ISO 27001 A.8.28 / OWASP A03): Validar y sanitizar nombre, email y password
   if (containsInjectionPatterns(params.nombre)) {
@@ -366,13 +354,14 @@ export async function registrarUsuarioSupabase(params: {
     };
   }
 
+  // Corrección VULN-05: no se envía 'rol' en user_metadata (editable por el cliente).
+  // El trigger handle_new_auth_user crea el perfil siempre como Estudiante.
   const { data, error } = await supabase.auth.signUp({
     email,
     password: params.password,
     options: {
       data: {
         nombre: nombreLimpio,
-        rol: params.rol,
       },
     },
   });
@@ -384,14 +373,14 @@ export async function registrarUsuarioSupabase(params: {
     };
   }
 
-  // Insertar registro en la tabla 'usuarios' con el rol seleccionado ('Profesor' | 'Estudiante')
+  // Insertar/actualizar el perfil en la tabla 'usuarios' con el rol mínimo (Estudiante)
   await supabase.from('usuarios').upsert(
     [
       {
         id: data.user.id,
         email,
         nombre: nombreLimpio,
-        rol: params.rol,
+        rol,
       },
     ],
     { onConflict: 'id' }
@@ -401,7 +390,7 @@ export async function registrarUsuarioSupabase(params: {
     id: data.user.id,
     email,
     nombre: nombreLimpio,
-    rol: params.rol,
+    rol,
   };
 
   if (typeof window !== 'undefined') {
@@ -429,9 +418,8 @@ export async function obtenerSesionActual(): Promise<Usuario | null> {
     const sessionUser = authUser ?? sessionData.session?.user;
 
     if (sessionUser) {
-      const metaRol =
-        (sessionUser.user_metadata?.rol as string | undefined) ||
-        (sessionUser.app_metadata?.rol as string | undefined);
+      // Solo app_metadata: user_metadata es editable por el cliente (VULN-05)
+      const metaRol = sessionUser.app_metadata?.rol as string | undefined;
 
       const perfil = await obtenerRolDesdeTablaUsuarios(
         sessionUser.id,

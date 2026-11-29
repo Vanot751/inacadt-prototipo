@@ -25,7 +25,6 @@ import {
   validateLoginCredentials,
   validateRegistroInput,
 } from '@/lib/security/validation';
-import type { RolUsuario } from '@/types/inacadt';
 
 export default function LoginForm() {
   const router = useRouter();
@@ -33,7 +32,6 @@ export default function LoginForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [nombre, setNombre] = useState('');
-  const [rolRegistro, setRolRegistro] = useState<RolUsuario>('Profesor');
   const [mostrarPassword, setMostrarPassword] = useState(false);
 
   const [errors, setErrors] = useState<{
@@ -56,7 +54,6 @@ export default function LoginForm() {
         email,
         password,
         nombre,
-        rol: rolRegistro,
       });
       if (!regValidation.valid) {
         setErrors({
@@ -92,7 +89,6 @@ export default function LoginForm() {
           email: validation.sanitizedEmail,
           password,
           nombre: nombre.trim() || validation.sanitizedEmail.split('@')[0],
-          rol: rolRegistro,
         });
         if (!res.ok) {
           setErrors({ general: res.error });
@@ -336,23 +332,16 @@ export default function LoginForm() {
                     />
                   </div>
                   <div>
-                    <label
-                      htmlFor="auth-rol"
-                      className="mb-1.5 block text-sm font-bold text-slate-900"
-                    >
+                    <span className="mb-1.5 block text-sm font-bold text-slate-900">
                       Rol institucional
-                    </label>
-                    <select
-                      id="auth-rol"
-                      value={rolRegistro}
-                      onChange={(e) =>
-                        setRolRegistro(e.target.value as RolUsuario)
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:border-red-800"
+                    </span>
+                    <p
+                      id="auth-rol-info"
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700"
                     >
-                      <option value="Profesor">Profesor</option>
-                      <option value="Estudiante">Estudiante</option>
-                    </select>
+                      Las cuentas nuevas se crean como <strong>Estudiante</strong>.
+                      El rol Profesor lo asigna la administración académica.
+                    </p>
                   </div>
                 </div>
               )}

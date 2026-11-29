@@ -31,7 +31,10 @@ ALTER TABLE public.publicaciones
   ADD COLUMN IF NOT EXISTS cambios_pendientes JSONB,
   ADD COLUMN IF NOT EXISTS eliminacion_pendiente BOOLEAN NOT NULL DEFAULT FALSE;
 
--- 3. Trigger opcional para sincronizar registros de Supabase Auth hacia public.usuarios
+-- 3. Trigger para sincronizar registros de Supabase Auth hacia public.usuarios
+-- Corrección VULN-05 (ISO 27001 A.5.15 / A.8.2, OWASP A01): el rol NO se toma de
+-- raw_user_meta_data (lo controla el cliente en signUp/updateUser). Solo se acepta
+-- 'Profesor' desde raw_app_meta_data, que únicamente puede escribir el service role.
 CREATE OR REPLACE FUNCTION public.handle_new_auth_user()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -40,12 +43,12 @@ BEGIN
     NEW.id,
     NEW.email,
     COALESCE(NEW.raw_user_meta_data->>'nombre', split_part(NEW.email, '@', 1)),
-    COALESCE(NEW.raw_user_meta_data->>'rol', 'Estudiante')
+    CASE WHEN NEW.raw_app_meta_data->>'rol' = 'Profesor' THEN 'Profesor' ELSE 'Estudiante' END
   )
   ON CONFLICT (id) DO NOTHING;
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
@@ -94,12 +97,20 @@ RETURNS BOOLEAN AS $$
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = public;
 
 -- Control ISO/IEC 27001 A.8.2 (Gestión de derechos de acceso privilegiados) y OWASP A01:2021
--- Impide que un usuario autenticado con rol Estudiante escale privilegios modificando su propia columna 'rol'
+-- Ningún cliente autenticado (auth.uid() presente) puede:
+--   * crear su perfil con un rol distinto de 'Estudiante' (INSERT directo / upsert), ni
+--   * modificar la columna 'rol' (UPDATE), sea Estudiante o Profesor.
+-- La asignación del rol Profesor queda reservada al administrador (SQL Editor o
+-- service role, donde auth.uid() es NULL). Correcciones VULN-02 y VULN-05.
 CREATE OR REPLACE FUNCTION public.prevenir_escalacion_rol()
 RETURNS TRIGGER AS $$
 BEGIN
-  IF OLD.rol IS DISTINCT FROM NEW.rol AND NOT public.es_profesor() THEN
-    RAISE EXCEPTION 'Violación de seguridad (ISO 27001 A.8.2 / OWASP A01): No está autorizado para modificar su rol institucional';
+  IF auth.uid() IS NOT NULL THEN
+    IF TG_OP = 'INSERT' AND NEW.rol IS DISTINCT FROM 'Estudiante' THEN
+      RAISE EXCEPTION 'Violación de seguridad (ISO 27001 A.8.2 / OWASP A01): El registro público solo permite el rol Estudiante';
+    ELSIF TG_OP = 'UPDATE' AND OLD.rol IS DISTINCT FROM NEW.rol THEN
+      RAISE EXCEPTION 'Violación de seguridad (ISO 27001 A.8.2 / OWASP A01): No está autorizado para modificar su rol institucional';
+    END IF;
   END IF;
   RETURN NEW;
 END;
@@ -107,8 +118,15 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 DROP TRIGGER IF EXISTS prevenir_escalacion_rol ON public.usuarios;
 CREATE TRIGGER prevenir_escalacion_rol
-  BEFORE UPDATE ON public.usuarios
+  BEFORE INSERT OR UPDATE ON public.usuarios
   FOR EACH ROW EXECUTE FUNCTION public.prevenir_escalacion_rol();
+
+-- Asignación administrativa del rol docente (ejecutar en el SQL Editor de Supabase):
+--   UPDATE public.usuarios SET rol = 'Profesor' WHERE email = 'docente@inacapmail.cl';
+-- Auditoría de cuentas que se autoasignaron Profesor antes de esta corrección:
+--   SELECT u.email, u.rol, a.raw_user_meta_data->>'rol' AS rol_declarado, u.created_at
+--   FROM public.usuarios u JOIN auth.users a ON a.id = u.id
+--   WHERE u.rol = 'Profesor' ORDER BY u.created_at;
 
 CREATE OR REPLACE FUNCTION public.validar_cambios_publicacion()
 RETURNS TRIGGER AS $$

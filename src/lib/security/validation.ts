@@ -134,7 +134,6 @@ export function validateRegistroInput(params: {
   email: string;
   password: string;
   nombre: string;
-  rol: RolUsuario;
 }): RegistroValidationResult {
   const loginCheck = validateLoginCredentials(params.email, params.password);
   if (!loginCheck.valid) {
@@ -172,7 +171,9 @@ export function validateRegistroInput(params: {
     };
   }
 
-  const validRol: RolUsuario = params.rol === 'Profesor' ? 'Profesor' : 'Estudiante';
+  // Corrección VULN-05 (ISO 27001 A.5.15 / A.8.2, OWASP A01): el registro público
+  // nunca otorga privilegios docentes. El rol Profesor lo asigna un administrador.
+  const validRol: RolUsuario = 'Estudiante';
 
   return {
     valid: true,

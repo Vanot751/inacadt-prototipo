@@ -341,6 +341,46 @@ runTest(
   }
 );
 
+runTest(
+  'CP-SEG-06',
+  'Seguridad (OWASP A01)',
+  'Registro sin autoasignación de rol Profesor (formulario, validación, metadatos y trigger SQL)',
+  'OWASP A01:2021 / ISO 27001 A.5.15 y A.8.2 / Ley 21.459 Art. 2',
+  () => {
+    const registroFn = actionsSrc.slice(
+      actionsSrc.indexOf('export async function registrarUsuarioSupabase'),
+      actionsSrc.indexOf('export async function obtenerSesionActual')
+    );
+    const handleNewUserFn = schemaSqlSrc.slice(
+      schemaSqlSrc.indexOf('FUNCTION public.handle_new_auth_user'),
+      schemaSqlSrc.indexOf('CREATE TRIGGER on_auth_user_created')
+    );
+    const issues = [];
+    if (/<option\s+value="Profesor"/.test(loginFormSrc) || loginFormSrc.includes("useState<RolUsuario>('Profesor')")) {
+      issues.push('LoginForm.tsx ofrece el rol Profesor en el formulario de registro');
+    }
+    if (validationSrc.includes("params.rol === 'Profesor'")) {
+      issues.push("validateRegistroInput() acepta el rol 'Profesor' enviado por el cliente");
+    }
+    if (/rol:\s*params\.rol/.test(registroFn)) {
+      issues.push('registrarUsuarioSupabase() envía el rol del cliente a Supabase Auth / tabla usuarios');
+    }
+    if (handleNewUserFn.includes("raw_user_meta_data->>'rol'")) {
+      issues.push("handle_new_auth_user() confía en raw_user_meta_data->>'rol' (editable por el cliente)");
+    }
+    if (actionsSrc.includes('user_metadata?.rol')) {
+      issues.push('actions.ts usa user_metadata.rol (editable con auth.updateUser) como respaldo del rol');
+    }
+    if (!/BEFORE INSERT OR UPDATE ON public\.usuarios/.test(schemaSqlSrc)) {
+      issues.push('schema.sql no protege el rol en INSERT directos sobre public.usuarios');
+    }
+    if (issues.length > 0) {
+      throw new Error(`VULN-05 Detectada (Autoasignación de privilegios en registro): ${issues.join(' | ')}.`);
+    }
+    return 'Toda cuenta nueva se crea como Estudiante; el rol Profesor solo lo asigna un administrador (app_metadata / SQL de servicio).';
+  }
+);
+
 // ============================================================================
 // 3. PRUEBAS DE USABILIDAD Y ACCESIBILIDAD (ISO/IEC 25010 / WCAG 2.1 AA)
 // ============================================================================
