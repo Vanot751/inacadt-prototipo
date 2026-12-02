@@ -24,6 +24,7 @@ import {
   crearPublicacionMuro,
   actualizarPublicacionMuro,
   aprobarCambiosPublicacion,
+  descartarCambiosPublicacion,
   obtenerPublicacionesMuro,
   obtenerSesionActual,
   otorgarSelloProfesorAction,
@@ -180,6 +181,20 @@ export default function MuroDashboard() {
         : prev.map((pub) => pub.id === id && res.data ? res.data : pub));
     }
     setNotificacion({ tipo: res.ok ? 'exito' : 'error', mensaje: res.message || res.error || 'No se pudo aprobar.' });
+  };
+
+  const handleDescartarCambios = async (id: string) => {
+    if (!usuario) return;
+    const res = await descartarCambiosPublicacion(id, usuario);
+    if (res.ok && res.data) {
+      setPublicaciones((prev) =>
+        prev.map((pub) => (pub.id === id && res.data ? res.data : pub))
+      );
+    }
+    setNotificacion({
+      tipo: res.ok ? 'exito' : 'error',
+      mensaje: res.message || res.error || 'No se pudo descartar la solicitud.',
+    });
   };
 
   // Sembrar datos iniciales si la tabla de Supabase está vacía
@@ -561,11 +576,16 @@ export default function MuroDashboard() {
                 puedeEditar={esProfesor || pub.autor_id === usuario.id}
                 puedeEliminar={esProfesor || pub.autor_id === usuario.id}
                 onEditar={(publicacion) => {
-                  setPublicacionEnEdicion(publicacion);
+                  const datosParaEdicion =
+                    !esProfesor && publicacion.cambios_pendientes
+                      ? { ...publicacion, ...publicacion.cambios_pendientes }
+                      : publicacion;
+                  setPublicacionEnEdicion(datosParaEdicion);
                   setModalAbierto(true);
                 }}
                 onEliminar={handleEliminarPublicacion}
                 onAprobar={handleAprobarCambios}
+                onDescartar={handleDescartarCambios}
               />
             ))}
           </section>

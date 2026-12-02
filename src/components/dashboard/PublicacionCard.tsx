@@ -11,6 +11,7 @@ import {
   Sparkles,
   Trash2,
   User,
+  XCircle,
 } from 'lucide-react';
 import type {
   ComplejidadPublicacion,
@@ -27,6 +28,7 @@ interface PublicacionCardProps {
   onEditar: (publicacion: Publicacion) => void;
   onEliminar: (id: string) => Promise<void>;
   onAprobar: (id: string) => Promise<void>;
+  onDescartar: (id: string) => Promise<void>;
 }
 
 const COMPLEJIDAD_STYLES: Record<
@@ -56,8 +58,10 @@ export default function PublicacionCard({
   onEditar,
   onEliminar,
   onAprobar,
+  onDescartar,
 }: PublicacionCardProps) {
   const [procesandoSello, setProcesandoSello] = useState(false);
+  const [procesandoDescarte, setProcesandoDescarte] = useState(false);
 
   const esProfesor = rolUsuario === 'Profesor';
   const tieneSello = Boolean(publicacion.posee_sello_profesor);
@@ -71,6 +75,16 @@ export default function PublicacionCard({
       await onOtorgarSello(publicacion.id);
     } finally {
       setProcesandoSello(false);
+    }
+  };
+
+  const handleClickDescartar = async () => {
+    if (procesandoDescarte) return;
+    setProcesandoDescarte(true);
+    try {
+      await onDescartar(publicacion.id);
+    } finally {
+      setProcesandoDescarte(false);
     }
   };
 
@@ -195,6 +209,36 @@ export default function PublicacionCard({
                 </p>
               </div>
             )}
+            {!esProfesor && puedeEditar && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-amber-200 pt-2">
+                {publicacion.cambios_pendientes && (
+                  <button
+                    type="button"
+                    onClick={() => onEditar(publicacion)}
+                    disabled={procesandoDescarte}
+                    aria-label={`Editar propuesta pendiente de ${publicacion.titulo}`}
+                    className="inline-flex items-center gap-1 rounded-md border border-amber-400 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-950 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <Pencil className="h-3 w-3" aria-hidden="true" />
+                    <span>Editar propuesta</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleClickDescartar}
+                  disabled={procesandoDescarte}
+                  aria-label={`Descartar solicitud pendiente de ${publicacion.titulo}`}
+                  className="inline-flex items-center gap-1 rounded-md border border-red-300 bg-white px-2.5 py-1 text-[11px] font-bold text-red-800 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {procesandoDescarte ? (
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <XCircle className="h-3 w-3" aria-hidden="true" />
+                  )}
+                  <span>{procesandoDescarte ? 'Descartando...' : 'Descartar solicitud'}</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -279,13 +323,30 @@ export default function PublicacionCard({
           </div>
         )}
         {esProfesor && (publicacion.cambios_pendientes || publicacion.eliminacion_pendiente) && (
-          <button
-            type="button"
-            onClick={() => onAprobar(publicacion.id)}
-            className="inline-flex items-center rounded-lg border border-red-800 bg-red-900 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-red-950 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-1 active:scale-[0.98]"
-          >
-            Aprobar cambios
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onAprobar(publicacion.id)}
+              disabled={procesandoDescarte}
+              className="inline-flex items-center rounded-lg border border-red-800 bg-red-900 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-red-950 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-1 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Aprobar cambios
+            </button>
+            <button
+              type="button"
+              onClick={handleClickDescartar}
+              disabled={procesandoDescarte}
+              aria-label={`Rechazar solicitud pendiente de ${publicacion.titulo}`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-bold text-red-900 shadow-sm transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-400 focus:ring-offset-1 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {procesandoDescarte ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{procesandoDescarte ? 'Rechazando...' : 'Rechazar'}</span>
+            </button>
+          </div>
         )}
       </div>
     </article>

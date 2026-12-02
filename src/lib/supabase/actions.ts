@@ -855,3 +855,51 @@ export async function aprobarCambiosPublicacion(
       ? result
       : { ok: false, error: result.error || 'No se pudieron aprobar los cambios.' };
   }
+
+export async function descartarCambiosPublicacion(
+    publicacionId: string,
+    usuarioActual: Usuario
+  ): Promise<{ ok: boolean; data?: Publicacion; error?: string; message?: string }> {
+    if (!isValidResourceId(publicacionId)) {
+      return { ok: false, error: 'ID de publicación no válido.' };
+    }
+    const esProfesor = usuarioActual.rol === 'Profesor';
+
+    if (!isSupabaseConfigured()) {
+      const actuales = obtenerPublicacionesLocales();
+      const actual = actuales.find((pub) => pub.id === publicacionId);
+      if (!actual) return { ok: false, error: 'Publicación no encontrada.' };
+      if (!esProfesor && actual.autor_id !== usuarioActual.id) {
+        return { ok: false, error: 'Solo un profesor o el autor puede descartar esta solicitud.' };
+      }
+      if (!actual.cambios_pendientes && !actual.eliminacion_pendiente) {
+        return { ok: false, error: 'La publicación no tiene solicitudes pendientes.' };
+      }
+      const updated: Publicacion = {
+        ...actual,
+        cambios_pendientes: null,
+        eliminacion_pendiente: false,
+      };
+      localStorage.setItem(
+        STORAGE_PUBLICACIONES_KEY,
+        JSON.stringify(actuales.map((pub) => (pub.id === publicacionId ? updated : pub)))
+      );
+      return {
+        ok: true,
+        data: updated,
+        message: esProfesor
+          ? 'Solicitud de modificación rechazada correctamente.'
+          : 'Solicitud pendiente descartada correctamente.',
+      };
+    }
+
+    const token = await getCrudAccessToken();
+    const response = await fetch(`/api/publicaciones/${encodeURIComponent(publicacionId)}/aprobacion`, {
+      method: 'DELETE',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    const result = await response.json() as { ok: boolean; data?: Publicacion; error?: string; message?: string };
+    return response.ok && result.ok
+      ? result
+      : { ok: false, error: result.error || 'No se pudo descartar la solicitud pendiente.' };
+  }
