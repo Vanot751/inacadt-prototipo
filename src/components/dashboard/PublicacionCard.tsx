@@ -153,12 +153,47 @@ export default function PublicacionCard({
             {publicacion.cambios_pendientes?.titulo && (
               <p className="mt-1">
                 <strong>Nuevo título:</strong> {publicacion.cambios_pendientes.titulo}
+                {publicacion.cambios_pendientes.titulo !== publicacion.titulo && (
+                  <span className="ml-1.5 inline-block rounded bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-amber-950">
+                    Modificado
+                  </span>
+                )}
+              </p>
+            )}
+            {publicacion.cambios_pendientes?.categoria && (
+              <p className="mt-0.5">
+                <strong>Categoría propuesta:</strong> {publicacion.cambios_pendientes.categoria}
+                {publicacion.cambios_pendientes.categoria !== publicacion.categoria && (
+                  <span className="ml-1.5 inline-block rounded bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-amber-950">
+                    Modificada
+                  </span>
+                )}
               </p>
             )}
             {publicacion.cambios_pendientes?.complejidad && (
               <p className="mt-0.5">
                 <strong>Complejidad propuesta:</strong> {publicacion.cambios_pendientes.complejidad}
+                {publicacion.cambios_pendientes.complejidad !== publicacion.complejidad && (
+                  <span className="ml-1.5 inline-block rounded bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-amber-950">
+                    Modificada
+                  </span>
+                )}
               </p>
+            )}
+            {publicacion.cambios_pendientes?.contenido && (
+              <div className="mt-1.5">
+                <p>
+                  <strong>Descripción propuesta:</strong>
+                  {publicacion.cambios_pendientes.contenido !== publicacion.contenido && (
+                    <span className="ml-1.5 inline-block rounded bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-amber-950">
+                      Modificada
+                    </span>
+                  )}
+                </p>
+                <p className="mt-1 max-h-40 overflow-y-auto whitespace-pre-line break-words rounded border border-amber-200 bg-white/80 p-2 text-slate-800">
+                  {publicacion.cambios_pendientes.contenido}
+                </p>
+              </div>
             )}
           </div>
         )}
